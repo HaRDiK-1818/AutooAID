@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'request_service_screen.dart';
+import 'services/location_service.dart';
+import 'widgets/location_picker_widget.dart';
+import 'widgets/mechanic_card.dart';
 
 class RoadsideRepairScreen extends StatefulWidget {
   const RoadsideRepairScreen({super.key});
@@ -26,50 +30,62 @@ class _RoadsideRepairScreenState extends State<RoadsideRepairScreen> {
     _getCurrentLocation();
   }
 
+
   Future<void> _getCurrentLocation() async {
     try {
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          setState(() => _isLoading = false);
-          return;
+      Position? position = await LocationService.getCurrentLocation();
+      if (position != null) {
+        String? address = await LocationService.getAddressFromCoordinates(
+          position.latitude,
+          position.longitude,
+        );
+        
+        setState(() {
+          _currentPosition = position;
+          _currentAddress = address ?? 'Unknown location';
+        });
+        
+        await _loadNearbyMechanics();
+      } else {
+        setState(() => _isLoading = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Unable to get location. Please check permissions.'),
+              backgroundColor: Colors.red,
+            ),
+          );
         }
       }
-
-      if (permission == LocationPermission.deniedForever) {
-        setState(() => _isLoading = false);
-        return;
-      }
-
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-
-      setState(() {
-        _currentPosition = position;
-      });
-
-      // Get address from coordinates
-      List<Placemark> placemarks = await placemarkFromCoordinates(
-        position.latitude,
-        position.longitude,
-      );
-
-      if (placemarks.isNotEmpty) {
-        Placemark place = placemarks[0];
-        setState(() {
-          _currentAddress = '${place.locality}, ${place.administrativeArea}';
-        });
-      }
-
-      await _loadNearbyMechanics();
     } catch (e) {
-      // Error getting location
       setState(() => _isLoading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error getting location: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
+  }
+
+  Future<void> _showLocationSelectionDialog() async {
+    final result = await showDialog(
+      context: context,
+      builder: (context) => LocationPickerWidget(
+        initialAddress: _currentAddress,
+        initialPosition: _currentPosition,
+        onLocationSelected: (position, address) {
+          setState(() {
+            _currentPosition = position;
+            _currentAddress = address;
+            _isLoading = true;
+          });
+          _loadNearbyMechanics();
+        },
+      ),
+    );
   }
 
   Future<void> _loadNearbyMechanics() async {
@@ -94,13 +110,13 @@ class _RoadsideRepairScreenState extends State<RoadsideRepairScreen> {
           final double mechanicLat = location['latitude'] as double;
           final double mechanicLng = location['longitude'] as double;
           
-          // Calculate distance
-          final double distance = Geolocator.distanceBetween(
+          // Calculate distance using Haversine formula
+          final double distance = LocationService.calculateDistance(
             _currentPosition!.latitude,
             _currentPosition!.longitude,
             mechanicLat,
             mechanicLng,
-          ) / 1000; // Convert to kilometers
+          );
           
           // Only show mechanics within 10km radius
           if (distance <= 10) {
@@ -116,6 +132,8 @@ class _RoadsideRepairScreenState extends State<RoadsideRepairScreen> {
               'profileImageUrl': data['profileImageUrl'],
               'address': location['address'] ?? '',
               'distance': distance,
+              'latitude': mechanicLat,
+              'longitude': mechanicLng,
             });
           }
         }
@@ -182,12 +200,21 @@ class _RoadsideRepairScreenState extends State<RoadsideRepairScreen> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: () {
-                        _getCurrentLocation();
-                        _loadNearbyMechanics();
-                      },
-                      icon: const Icon(Icons.refresh, color: Colors.white),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          onPressed: _showLocationSelectionDialog,
+                          icon: const Icon(Icons.edit_location, color: Colors.teal),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            _getCurrentLocation();
+                            _loadNearbyMechanics();
+                          },
+                          icon: const Icon(Icons.refresh, color: Colors.white),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -230,7 +257,17 @@ class _RoadsideRepairScreenState extends State<RoadsideRepairScreen> {
                             itemCount: _nearbyMechanics.length,
                             itemBuilder: (context, index) {
                               final mechanic = _nearbyMechanics[index];
-                              return _buildMechanicCard(mechanic);
+                              return MechanicCard(
+                                mechanic: mechanic,
+                                onRequestService: () {
+                                  Navigator.pushNamed(
+                                    context,
+                                    RequestServiceScreen.routeName,
+                                    arguments: mechanic,
+                                  );
+                                },
+                                onGetDirections: () => _openDirections(mechanic),
+                              );
                             },
                           ),
               ),
@@ -241,138 +278,24 @@ class _RoadsideRepairScreenState extends State<RoadsideRepairScreen> {
     );
   }
 
-  Widget _buildMechanicCard(Map<String, dynamic> mechanic) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  backgroundImage: mechanic['profileImageUrl'] != null
-                      ? NetworkImage(mechanic['profileImageUrl'])
-                      : null,
-                  child: mechanic['profileImageUrl'] == null
-                      ? Text(
-                          mechanic['name'].toString().isNotEmpty
-                              ? mechanic['name'][0].toUpperCase()
-                              : 'M',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        )
-                      : null,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        mechanic['garageName'] ?? 'Unknown Garage',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      Text(
-                        mechanic['name'] ?? 'Unknown Mechanic',
-                        style: TextStyle(
-                          color: Colors.grey[600],
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.star, color: Colors.amber, size: 16),
-                        const SizedBox(width: 4),
-                        Text(
-                          mechanic['rating'].toStringAsFixed(1),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      '${mechanic['distance'].toStringAsFixed(1)} km away',
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+  Future<void> _openDirections(Map<String, dynamic> mechanic) async {
+    final lat = mechanic['latitude'] as double?;
+    final lng = mechanic['longitude'] as double?;
+    
+    if (lat != null && lng != null) {
+      final url = 'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng';
+      if (await canLaunchUrl(Uri.parse(url))) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not open directions'),
+              backgroundColor: Colors.red,
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(Icons.build_rounded, size: 16, color: Colors.grey[600]),
-                const SizedBox(width: 4),
-                Text(
-                  mechanic['serviceType'] ?? 'General Service',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 14),
-                ),
-                const SizedBox(width: 16),
-                Icon(Icons.access_time_rounded, size: 16, color: Colors.grey[600]),
-                const SizedBox(width: 4),
-                Text(
-                  mechanic['workingHours'] ?? 'N/A',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 14),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(Icons.location_on_rounded, size: 16, color: Colors.grey[600]),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    mechanic['address'] ?? 'Location not available',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pushNamed(
-                    context,
-                    RequestServiceScreen.routeName,
-                    arguments: mechanic,
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                child: const Text(
-                  'Request Service',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+          );
+        }
+      }
+    }
   }
 }

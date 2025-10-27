@@ -112,6 +112,7 @@ class _RequestServiceScreenState extends State<RequestServiceScreen> {
       try {
         // Create service request
         await _firestore.collection('requests').add({
+          'userId': _auth.currentUser?.uid ?? '',
           'customerName': _customerNameController.text.trim(),
           'customerEmail': _auth.currentUser?.email ?? '',
           'customerLocation': _currentPosition != null ? {
@@ -124,7 +125,7 @@ class _RequestServiceScreenState extends State<RequestServiceScreen> {
           'mechanicGarage': _selectedMechanic!['garageName'],
           'serviceType': _serviceTypeController.text.trim(),
           'description': _descriptionController.text.trim(),
-          'status': 'Pending',
+          'status': 'pending',
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
         });

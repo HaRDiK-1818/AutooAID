@@ -9,6 +9,7 @@ import 'towing_service_screen.dart';
 import 'home_service_screen.dart';
 import 'profile_screen.dart';
 import 'search_results_screen.dart';
+import 'my_requests_screen.dart';
 import 'widgets/trial_status_banner.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -102,6 +103,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           Navigator.pushNamed(context, MechanicLoginScreen.routeName);
                         } else if (value == 'profile') {
                           Navigator.pushNamed(context, ProfileScreen.routeName);
+                        } else if (value == 'requests') {
+                          Navigator.pushNamed(context, MyRequestsScreen.routeName);
                         }
                       },
                       itemBuilder: (context) => [
@@ -112,6 +115,16 @@ class _HomeScreenState extends State<HomeScreen> {
                               const Icon(Icons.person_rounded),
                               const SizedBox(width: 8),
                               Text('Profile'),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'requests',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.list_alt_rounded),
+                              const SizedBox(width: 8),
+                              Text('My Requests'),
                             ],
                           ),
                         ),

@@ -5,6 +5,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'dart:io';
 import 'mechanic_dashboard_screen.dart';
 
@@ -39,6 +40,8 @@ class _RegisterMechanicScreenState extends State<RegisterMechanicScreen> {
   File? _profileImage;
   Position? _currentPosition;
   String? _currentAddress;
+  GoogleMapController? _mapController;
+  LatLng? _selectedLocation;
 
   @override
   void initState() {
@@ -230,6 +233,211 @@ class _RegisterMechanicScreenState extends State<RegisterMechanicScreen> {
         }
       }
     }
+  }
+
+  Future<void> _showMapPickerDialog() async {
+    // Check if Google Maps is available, otherwise show simple message
+    try {
+      final result = await showDialog<LatLng>(
+        context: context,
+        builder: (context) {
+          return Dialog(
+            child: Container(
+              height: 500,
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.teal,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Select Your Location',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: StatefulBuilder(
+                      builder: (context, setDialogState) {
+                        try {
+                          return GoogleMap(
+                            initialCameraPosition: CameraPosition(
+                              target: _currentPosition != null
+                                  ? LatLng(_currentPosition!.latitude, _currentPosition!.longitude)
+                                  : const LatLng(37.7749, -122.4194),
+                              zoom: 15,
+                            ),
+                            onMapCreated: (GoogleMapController controller) {
+                              _mapController = controller;
+                            },
+                            markers: _selectedLocation != null
+                                ? {
+                                    Marker(
+                                      markerId: const MarkerId('selected'),
+                                      position: _selectedLocation!,
+                                    ),
+                                  }
+                                : {},
+                            onTap: (LatLng position) {
+                              setDialogState(() {
+                                _selectedLocation = position;
+                              });
+                            },
+                            myLocationEnabled: true,
+                            myLocationButtonEnabled: true,
+                          );
+                        } catch (e) {
+                          // If map fails to load, show instructions
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24.0),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.error_outline,
+                                    size: 64,
+                                    color: Colors.orange,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  const Text(
+                                    'Google Maps API Key Required',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Please configure Google Maps API key to use map picker.\nFor now, use "Auto-detect Location" button.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () {
+                              setState(() {
+                                _selectedLocation = null;
+                              });
+                              Navigator.pop(context);
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.grey,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () {
+                              if (_selectedLocation != null) {
+                                Navigator.pop(context, _selectedLocation);
+                              } else {
+                                Navigator.pop(context);
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.teal,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Confirm'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+
+      // Process the selected location
+      if (result != null) {
+        await _confirmLocationFromMap(result);
+      }
+    } catch (e) {
+      // Show error message if map picker fails
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Map picker unavailable. Please use Auto-detect Location or configure Google Maps API key.',
+            ),
+            action: SnackBarAction(
+              label: 'OK',
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmLocationFromMap(LatLng location) async {
+    setState(() {
+      _currentPosition = Position(
+        latitude: location.latitude,
+        longitude: location.longitude,
+        timestamp: DateTime.now(),
+        accuracy: 10,
+        altitude: 0,
+        heading: 0,
+        speed: 0,
+        speedAccuracy: 0,
+        altitudeAccuracy: 0,
+        headingAccuracy: 0,
+      );
+    });
+
+    // Get address from coordinates
+    try {
+      List<Placemark> placemarks = await placemarkFromCoordinates(
+        location.latitude,
+        location.longitude,
+      );
+
+      if (placemarks.isNotEmpty) {
+        Placemark place = placemarks[0];
+        setState(() {
+          _currentAddress = '${place.locality}, ${place.administrativeArea}';
+        });
+      }
+    } catch (e) {
+      // Error getting address
+    }
+
+    setState(() {
+      _selectedLocation = null;
+    });
   }
 
   @override
@@ -434,15 +642,60 @@ class _RegisterMechanicScreenState extends State<RegisterMechanicScreen> {
                           color: Colors.grey[800],
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Row(
+                        child: Column(
                           children: [
-                            const Icon(Icons.location_on, color: Colors.green),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _currentAddress ?? 'Getting location...',
-                                style: const TextStyle(color: Colors.white),
-                              ),
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on, color: Colors.green),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _currentAddress ?? 'Getting location...',
+                                        style: const TextStyle(color: Colors.white),
+                                      ),
+                                      if (_currentPosition != null)
+                                        Text(
+                                          'Lat: ${_currentPosition!.latitude.toStringAsFixed(4)}, Lng: ${_currentPosition!.longitude.toStringAsFixed(4)}',
+                                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                ElevatedButton.icon(
+                                  onPressed: _getCurrentLocation,
+                                  icon: const Icon(Icons.my_location_rounded),
+                                  label: const Text('Auto-detect Location'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.blue,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ElevatedButton.icon(
+                                  onPressed: () {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Map picker requires Google Maps API key. Use Auto-detect Location instead.'),
+                                        duration: Duration(seconds: 3),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.map_rounded),
+                                  label: const Text('Pick on Map'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.grey,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),

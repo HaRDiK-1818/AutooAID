@@ -20,6 +20,7 @@ import 'towing_service_screen.dart';
 import 'home_service_screen.dart';
 import 'profile_screen.dart';
 import 'search_results_screen.dart';
+import 'my_requests_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -131,6 +132,7 @@ class AutoAidApp extends StatelessWidget {
         HomeServiceScreen.routeName: (_) => const HomeServiceScreen(),
         ProfileScreen.routeName: (_) => const ProfileScreen(),
         SearchResultsScreen.routeName: (_) => const SearchResultsScreen(),
+        MyRequestsScreen.routeName: (_) => const MyRequestsScreen(),
       },
       ),
     );
