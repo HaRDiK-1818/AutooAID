@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:provider/provider.dart';
+import 'firebase_options.dart';
+import 'state/app_state.dart';
 import 'start_screen.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
@@ -7,8 +11,30 @@ import 'detail_screen.dart';
 import 'signup_type_screen.dart';
 import 'register_user_screen.dart';
 import 'forgot_password_screen.dart';
+import 'mechanic_login_screen.dart';
+import 'register_mechanic_screen.dart';
+import 'mechanic_dashboard_screen.dart';
+import 'roadside_repair_screen.dart';
+import 'request_service_screen.dart';
+import 'towing_service_screen.dart';
+import 'home_service_screen.dart';
+import 'profile_screen.dart';
+import 'search_results_screen.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // Initialize Firebase only if not already initialized
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    // Firebase already initialized, continue
+  }
+  
+  // Firebase initialized successfully
+  
   runApp(const AutoAidApp());
 }
 
@@ -78,13 +104,15 @@ class AutoAidApp extends StatelessWidget {
       ),
     );
 
-    return MaterialApp(
-      title: 'AUTOAID',
-      debugShowCheckedModeBanner: false,
-      theme: lightTheme,
-      darkTheme: darkTheme,
-      themeMode: ThemeMode.system,
-      initialRoute: StartScreen.routeName,
+    return ChangeNotifierProvider(
+      create: (context) => AppState(),
+      child: MaterialApp(
+        title: 'AUTOAID',
+        debugShowCheckedModeBanner: false,
+        theme: lightTheme,
+        darkTheme: darkTheme,
+        themeMode: ThemeMode.system,
+        initialRoute: StartScreen.routeName,
       routes: {
         StartScreen.routeName: (_) => const StartScreen(),
         LoginScreen.routeName: (_) => const LoginScreen(),
@@ -94,7 +122,17 @@ class AutoAidApp extends StatelessWidget {
         SignupTypeScreen.routeName: (_) => const SignupTypeScreen(),
         RegisterUserScreen.routeName: (_) => const RegisterUserScreen(),
         ForgotPasswordScreen.routeName: (_) => const ForgotPasswordScreen(),
+        MechanicLoginScreen.routeName: (_) => const MechanicLoginScreen(),
+        RegisterMechanicScreen.routeName: (_) => const RegisterMechanicScreen(),
+        MechanicDashboardScreen.routeName: (_) => const MechanicDashboardScreen(),
+        RoadsideRepairScreen.routeName: (_) => const RoadsideRepairScreen(),
+        RequestServiceScreen.routeName: (_) => const RequestServiceScreen(),
+        TowingServiceScreen.routeName: (_) => const TowingServiceScreen(),
+        HomeServiceScreen.routeName: (_) => const HomeServiceScreen(),
+        ProfileScreen.routeName: (_) => const ProfileScreen(),
+        SearchResultsScreen.routeName: (_) => const SearchResultsScreen(),
       },
+      ),
     );
   }
 }

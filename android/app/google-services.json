@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "557892824215",
+    "project_id": "autoaid-e7c0c",
+    "storage_bucket": "autoaid-e7c0c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:557892824215:android:648c982e6b82419456cdd2",
+        "android_client_info": {
+          "package_name": "com.example.autoaid"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAPL6c-TpKAvA15uXcMcZU0XlKWei8sv5Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

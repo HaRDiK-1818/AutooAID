@@ -33,7 +33,7 @@ class DetailScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: Theme.of(
                     context,
-                  ).colorScheme.secondary.withOpacity(0.2),
+                  ).colorScheme.secondary.withValues(alpha: 0.2),
                 ),
                 alignment: Alignment.center,
                 child: const Icon(Icons.build_circle_rounded, size: 72),
